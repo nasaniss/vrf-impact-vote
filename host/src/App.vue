@@ -147,6 +147,7 @@ function move(idea, dir) {
   if (j < 0 || j >= ids.length) return;
   [ids[i], ids[j]] = [ids[j], ids[i]]; act("reorder", { ids });
 }
+const showSettings = ref(false);
 const confirmDelete = ref(null);
 function askDelete(id) {
   if (confirmDelete.value === id) { act("remove", { ideaId: id }); confirmDelete.value = null; return; }
@@ -184,14 +185,17 @@ function setN(idea, key, e) { const v = parseInt(e.target.value, 10); act("setN"
 
 /* ---------- мастер ---------- */
 const wiz = ref({ open: false, step: "ideas" });
-const wizFresh = ref(true), wizLines = ref("");
+const wizFresh = ref(true), wizItems = ref([]), wizDraft = ref("");
+function wizAdd() { const t = wizDraft.value.replace(/\s+/g, " ").trim(); if (t) wizItems.value.push(t); wizDraft.value = ""; }
+function wizPaste(e) { const txt = e.clipboardData?.getData("text") || ""; if (!txt.includes("\n")) return; e.preventDefault(); txt.split("\n").map((x) => x.replace(/^\s*[-•\d.)]+\s*/, "").trim()).filter(Boolean).forEach((t) => wizItems.value.push(t)); }
 function openWizard() {
-  wizLines.value = "";
+  wizItems.value = []; wizDraft.value = "";
   wizFresh.value = !ideas.value.length;
   wiz.value = { open: true, step: "ideas" };
 }
 function wizIdeasNext() {
-  const lines = wizLines.value.split("\n").map((x) => x.trim()).filter(Boolean);
+  if (wizDraft.value.trim()) wizAdd();
+  const lines = [...wizItems.value];
   if (wizFresh.value) act("resetAll");
   if (lines.length) act("addMany", { lines });
   wiz.value.step = "invite";
@@ -227,11 +231,12 @@ async function copyTsv() {
   setTimeout(() => (copied.value = ""), 2500);
 }
 
-function onKey(e) { if (e.key === "Escape") { if (fullQr.value) fullQr.value = false; else if (wiz.value.open && canCloseWizard.value) wiz.value.open = false; } }
+function onKey(e) { if (e.key === "Escape") { if (showSettings.value) showSettings.value = false; else if (fullQr.value) fullQr.value = false; else if (wiz.value.open && canCloseWizard.value) wiz.value.open = false; } }
 onMounted(() => window.addEventListener("keydown", onKey));
 onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 const DEFAULT_TITLE = "Оцениваем идеи: охват и сила";
 const meetingTitle = computed(() => st.value?.title || DEFAULT_TITLE);
+function fit(el) { if (!el) return; el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; }
 function setTitle(e) { const v = e.target.value.replace(/\s+/g, " ").trim(); if (v !== (st.value?.title || "")) act("setTitle", { title: v === DEFAULT_TITLE ? "" : v }); if (!v) e.target.value = DEFAULT_TITLE; }
 const statusText = { on: "на связи", connecting: "подключаемся…", off: "нет связи", denied: "нет связи с сервером" };
 function reconnect() { closedByUs = true; try { ws && ws.close(); } catch {} retry = 0; connect(); }
@@ -269,22 +274,16 @@ function reconnect() { closedByUs = true; try { ws && ws.close(); } catch {} ret
         <p v-if="people.length" class="inv-muted small">✎ — попросить человека поменять имя: у него на телефоне откроется поле имени.</p>
       </div>
 
-      <div class="block">
-        <div class="eyebrow inv">Средний балл делим на</div>
-        <label class="radio"><input type="radio" name="div" :checked="divMode === 'answered'" @change="setDivMode('answered')">
-          <span><b>тех, кто ответил</b><small>сколько оценок пришло в раунде</small></span></label>
-        <label class="radio"><input type="radio" name="div" :checked="divMode === 'fixed'" @change="setDivMode('fixed')">
-          <span><b>всех на встрече:</b> <input class="ninput dark" type="number" min="1" v-model="fixedDraft" @change="setFixed" @focus="divMode !== 'fixed' && setDivMode('fixed')"> чел.
-          <small>если кто-то не ответил, но его нужно учесть</small></span></label>
+      <div class="side-actions">
+        <button class="sbtn" @click="openWizard()">+ Новый опрос…</button>
+        <button class="sbtn" @click="showSettings = true">⚙ Настройки</button>
       </div>
-
-      <button class="sbtn wide" @click="openWizard()">+ Новый опрос…</button>
     </aside>
 
     <!-- ===== правая часть ===== -->
     <div class="content">
       <header class="topbar" data-tauri-drag-region>
-        <span class="toptitle" data-tauri-drag-region>{{ meetingTitle }}</span>
+        <span class="toptitle" data-tauri-drag-region :title="meetingTitle">{{ meetingTitle }}</span>
         <button class="conn" :class="status" :title="status === 'on' ? 'Связь с сервером есть' : 'Нажмите, чтобы переподключиться'" @click="reconnect"><span class="cdot"></span>{{ statusText[status] }}</button>
       </header>
 
@@ -433,6 +432,32 @@ function reconnect() { closedByUs = true; try { ws && ws.close(); } catch {} ret
       </div>
     </div>
 
+    <!-- ===== настройки ===== -->
+    <div v-if="showSettings" class="overlay" @click.self="showSettings = false">
+      <div class="wizard">
+        <div class="wtop"><h2 class="wh">Настройки</h2><button class="ghost" title="Закрыть (Esc)" @click="showSettings = false">×</button></div>
+        <div class="field">
+          <span class="eyebrow">Как считать средний балл</span>
+          <label class="opt" :class="{ sel: divMode === 'answered' }">
+            <input type="radio" name="div" :checked="divMode === 'answered'" @change="setDivMode('answered')">
+            <span><b>Делить на тех, кто ответил</b>
+              <small>Сумма оценок ÷ сколько человек нажали оценку в этом раунде. Подходит почти всегда.</small></span>
+          </label>
+          <label class="opt" :class="{ sel: divMode === 'fixed' }">
+            <input type="radio" name="div" :checked="divMode === 'fixed'" @change="setDivMode('fixed')">
+            <span><b>Делить на всех участников встречи</b>
+              <small>Сумма оценок ÷ число, которое вы укажете. Нужно, если кто-то промолчал, но его голос должен снижать среднее.</small>
+              <span v-if="divMode === 'fixed'" class="numrow">Сколько человек на встрече:
+                <input id="fixedN" class="ninput big" type="number" min="1" v-model="fixedDraft" @change="setFixed">
+                <button class="btn small" @click="fixedDraft = String(people.length || 1); setFixed({ target: { value: fixedDraft } })">взять из «Участники» ({{ people.length }})</button>
+              </span></span>
+          </label>
+          <p class="note">В каждом раунде делитель можно поправить вручную — поле «делим на» в карточке раунда.</p>
+        </div>
+        <div class="wfoot"><span></span><button class="btn primary" @click="showSettings = false">Готово</button></div>
+      </div>
+    </div>
+
     <!-- ===== мастер ===== -->
     <div v-if="wiz.open" class="overlay">
       <div class="drag" data-tauri-drag-region></div>
@@ -453,8 +478,17 @@ function reconnect() { closedByUs = true; try { ws && ws.close(); } catch {} ret
             <label class="radio light"><input type="radio" :value="false" v-model="wizFresh"><span><b>Продолжить текущий опрос</b><small>в очереди {{ ideas.length }} идей, оценки сохранятся</small></span></label>
             <label class="radio light"><input type="radio" :value="true" v-model="wizFresh"><span><b>Начать с чистого листа</b><small>очередь и оценки удалятся — сначала скопируйте итог, если он нужен</small></span></label>
           </div>
-          <label class="field"><span class="eyebrow">Добавить идеи заранее — необязательно</span>
-            <textarea id="wizLines" v-model="wizLines" rows="6" placeholder="По одной идее на строку. Можно пропустить и добавлять по ходу встречи."></textarea></label>
+          <div class="field">
+            <span class="eyebrow">Идеи для оценки — необязательно, можно добавлять по ходу</span>
+            <p class="note">По каждой идее участники ответят на два вопроса: <b>охват</b> и <b>сила</b>. Идеи встанут в очередь в этом порядке.</p>
+            <ol v-if="wizItems.length" class="wlist">
+              <li v-for="(t, i) in wizItems" :key="i"><span class="idx">{{ i + 1 }}</span><span class="wt">{{ t }}</span><span class="chip">охват + сила</span><button class="ghost" title="Убрать" @click="wizItems.splice(i, 1)">×</button></li>
+            </ol>
+            <form class="qadd" @submit.prevent="wizAdd">
+              <input id="wizIdea" v-model="wizDraft" placeholder="Идея, например: бейдж «Документы проверены» в выдаче" autocomplete="off" @paste="wizPaste">
+              <button class="btn" type="submit" :disabled="!wizDraft.trim()">Добавить</button>
+            </form>
+          </div>
           <p v-if="status !== 'on'" class="note warn">Нет связи с сервером — проверьте интернет. Приложение переподключится само.</p>
           <div class="wfoot"><span></span><button class="btn primary" :disabled="status !== 'on'" @click="wizIdeasNext">Дальше →</button></div>
         </template>
@@ -483,7 +517,7 @@ function reconnect() { closedByUs = true; try { ws && ws.close(); } catch {} ret
         <img :src="qrBig" alt="QR-код ссылки для участников">
         <div class="full-text">
           <div class="eyebrow inv">Наведите камеру телефона</div>
-          <input class="full-title" :value="meetingTitle" aria-label="Название встречи — можно исправить" title="Нажмите, чтобы исправить название" @change="setTitle" @keydown.enter="$event.target.blur()">
+          <textarea class="full-title" rows="1" :value="meetingTitle" aria-label="Название встречи — можно исправить" title="Нажмите, чтобы исправить название" @input="fit($event.target)" @vue:mounted="({ el }) => fit(el)" @change="setTitle" @keydown.enter.prevent="$event.target.blur()"></textarea>
           <div class="urlrow"><span class="url big-url">{{ voteUrlShort }}</span><button class="copy" :class="{ ok: linkCopied }" @click="copyLink">{{ linkCopied ? "✓ Скопировано" : "Скопировать" }}</button></div>
           <div class="inv-muted">Подключились: {{ people.length }} · ссылку можно скопировать в чат Zoom</div>
           <button class="sbtn" @click="fullQr = false">Закрыть · Esc</button>
@@ -533,7 +567,7 @@ function reconnect() { closedByUs = true; try { ws && ws.close(); } catch {} ret
 
 .content{display:flex;flex-direction:column;min-width:0;min-height:0}
 .topbar{height:38px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 14px 0 18px;border-bottom:1px solid var(--line)}
-.toptitle{font-size:.78rem;font-weight:600;color:var(--muted)}
+.toptitle{font-size:.78rem;font-weight:600;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;margin-right:12px}
 .conn{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--paper);border-radius:999px;padding:3px 11px;font-size:.76rem;color:var(--muted)}
 .conn:hover{border-color:var(--accent)}
 .cdot{width:8px;height:8px;border-radius:50%;background:#e08a3c}
@@ -635,10 +669,21 @@ tr.cur td{background:var(--accent-soft)}
 .full{position:fixed;inset:0;background:var(--ink);color:var(--ink-fg);display:flex;align-items:center;justify-content:center;padding:40px;z-index:30}
 .full-in{display:flex;gap:48px;align-items:center;flex-wrap:wrap;justify-content:center}
 .full-in img{width:min(62vh,52vw);height:auto;border-radius:16px;background:#fff;padding:14px}
-.full-text{display:flex;flex-direction:column;gap:14px;max-width:420px}
-.full-title{font-family:var(--display);font-size:2rem;font-weight:700;line-height:1.2;color:var(--ink-fg);background:transparent;border:1px dashed transparent;border-radius:10px;padding:4px 8px;margin-left:-8px;width:100%}
+.full-text{display:flex;flex-direction:column;gap:14px;width:min(460px,90vw)}
+.full-title{font-family:var(--display);font-size:2rem;font-weight:700;line-height:1.2;color:var(--ink-fg);background:transparent;border:1px dashed transparent;border-radius:10px;padding:4px 8px;margin-left:-8px;width:100%;resize:none;overflow:hidden;white-space:pre-wrap;word-break:break-word}
 .full-title:hover,.full-title:focus{border-color:var(--ink-line);outline:none}
 .wtitle{font-family:var(--display);font-weight:700;font-size:1.1rem}
 .big-url{font-size:1.3rem}
 @media (max-width:1100px){.rounds{grid-template-columns:1fr}.work{grid-template-columns:290px minmax(0,1fr)}}
+.side-actions{display:grid;grid-template-columns:1fr;gap:8px}
+.opt{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start;border:1px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer}
+.opt.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.opt input[type=radio]{margin-top:3px;accent-color:var(--accent)}
+.opt small{display:block;color:var(--muted);font-size:.8rem;margin-top:2px}
+.numrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;font-size:.86rem}
+.ninput.big{width:5em;font-size:1.05rem;padding:6px 8px}
+.wlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.wlist li{display:grid;grid-template-columns:1.6em minmax(0,1fr) auto auto;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px 8px}
+.wlist .idx{color:var(--muted);font-variant-numeric:tabular-nums;text-align:right}
+.wlist .wt{font-weight:600;overflow-wrap:anywhere}
 </style>
