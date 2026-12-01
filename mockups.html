@@ -1,0 +1,298 @@
+<title>Импакт идей — макеты</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Unbounded:wght@500;700&display=swap">
+<style>
+/* Layout: лист с макетами — сверху 4 экрана телефона участника, ниже окно приложения ведущего и экран для демонстрации QR */
+:root{
+  --bg:#eef1ef; --paper:#ffffff; --fg:#16201c; --muted:#62706a; --line:#d8dfdb;
+  --accent:#0f7a5a; --accent-fg:#ffffff; --accent-soft:#e0f0e9; --ink:#0d1714; --ink-fg:#e9f1ed; --ink-line:#24312c;
+  --s1:#c7d3ce; --s2:#58b291; --s3:#0f7a5a; --warn:#b4590f;
+  --display:"Unbounded","Golos Text",system-ui,sans-serif;
+  --body:"Golos Text",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1412; --paper:#171f1c; --fg:#e6eee9; --muted:#95a49d; --line:#2a3631;
+  --accent:#3fc596; --accent-fg:#05261b; --accent-soft:#1b372c; --ink:#090f0d; --ink-fg:#e9f1ed; --ink-line:#22302a;
+  --s1:#3a4842; --s2:#2f9a76; --s3:#3fc596; --warn:#f0a35e; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1412; --paper:#171f1c; --fg:#e6eee9; --muted:#95a49d; --line:#2a3631;
+  --accent:#3fc596; --accent-fg:#05261b; --accent-soft:#1b372c; --ink:#090f0d; --ink-fg:#e9f1ed; --ink-line:#22302a;
+  --s1:#3a4842; --s2:#2f9a76; --s3:#3fc596; --warn:#f0a35e; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:14px;line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 56px}
+.sheet{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:40px}
+h1,h2,h3{margin:0;text-wrap:balance}
+h1{font-family:var(--display);font-size:1.6rem;font-weight:700;letter-spacing:-.01em}
+h2{font-family:var(--display);font-size:1.05rem;font-weight:500}
+.eyebrow{font-size:.7rem;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);font-weight:600}
+.lead{max-width:70ch;color:var(--muted);margin:8px 0 0}
+.sec{display:flex;flex-direction:column;gap:16px}
+.sechead{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+.tag{font-size:.75rem;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--fg)}
+
+/* ---------- телефон ---------- */
+.phones{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+@media (max-width:1000px){.phones{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.phones{grid-template-columns:minmax(0,1fr)}}
+.phonecap{display:flex;flex-direction:column;gap:8px;min-width:0}
+.phonecap p{margin:0;font-size:.85rem;color:var(--muted)}
+.phone{aspect-ratio:9/18.5;max-width:100%;border-radius:34px;background:var(--ink);padding:9px;box-shadow:0 18px 40px -22px rgba(0,0,0,.45)}
+.screen{height:100%;border-radius:26px;background:var(--paper);overflow:hidden;display:flex;flex-direction:column}
+.sbar{display:flex;justify-content:space-between;padding:10px 18px 4px;font-size:.7rem;font-weight:600;font-variant-numeric:tabular-nums}
+.app{flex:1;display:flex;flex-direction:column;gap:12px;padding:10px 16px 18px;min-height:0}
+.brand{display:flex;align-items:center;gap:8px;font-weight:600;font-size:.8rem;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.ptitle{font-family:var(--display);font-weight:700;font-size:1.15rem;line-height:1.25}
+.field{border:1.5px solid var(--line);border-radius:12px;padding:12px;font-size:.95rem}
+.field.focus{border-color:var(--accent)}
+.btn{border-radius:12px;padding:13px;text-align:center;font-weight:600;border:1.5px solid var(--line)}
+.btn.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.btn.off{opacity:.45}
+.spacer{flex:1}
+.pill{align-self:flex-start;font-size:.7rem;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--accent-soft)}
+.pill.live::before{content:"● ";color:var(--accent)}
+.scale{display:flex;flex-direction:column;gap:6px;font-size:.72rem}
+.scale div{display:grid;grid-template-columns:1.4em 1fr;gap:6px;padding:6px 0;border-top:1px solid var(--line)}
+.scale b{font-family:var(--display)}
+.scale span{color:var(--muted)}
+.scores{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.score{font-family:var(--display);font-size:1.6rem;text-align:center;padding:12px 0;border-radius:12px;border:2px solid var(--line);font-weight:700}
+.score.sel{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.okbox{border-radius:14px;background:var(--accent-soft);padding:14px;display:flex;flex-direction:column;gap:4px}
+.big{font-family:var(--display);font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
+.wait{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px;color:var(--muted)}
+.pulse{width:54px;height:54px;border-radius:50%;border:3px solid var(--accent-soft);border-top-color:var(--accent)}
+@media (prefers-reduced-motion:no-preference){.pulse{animation:spin 1.4s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}}
+
+/* ---------- окно ведущего ---------- */
+.win{border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--paper);box-shadow:0 24px 60px -30px rgba(0,0,0,.45)}
+.titlebar{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:.8rem;color:var(--muted)}
+.lights{display:flex;gap:6px}.lights i{width:11px;height:11px;border-radius:50%;background:var(--line);display:block}
+.titlebar .t{flex:1;text-align:center;font-weight:600}
+.hostgrid{display:grid;grid-template-columns:260px minmax(0,1fr);min-height:640px}
+@media (max-width:860px){.hostgrid{grid-template-columns:minmax(0,1fr)}}
+.side{background:var(--ink);color:var(--ink-fg);padding:18px;display:flex;flex-direction:column;gap:16px}
+.side .eyebrow{color:#93a49c}
+.qr{background:#fff;border-radius:12px;padding:10px;width:100%;max-width:220px;aspect-ratio:1}
+.qr svg{display:block;width:100%;height:100%}
+.url{font-size:.78rem;word-break:break-all;color:#b9c8c1}
+.sbtn{border:1px solid var(--ink-line);border-radius:10px;padding:8px 10px;font-weight:600;font-size:.82rem;text-align:center}
+.people{display:flex;flex-direction:column;gap:6px;font-size:.85rem}
+.person{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.person .st{font-size:.72rem;color:#93a49c}
+.person .st.ok{color:#58d1a5}
+.main{padding:20px;display:flex;flex-direction:column;gap:18px;min-width:0}
+.newidea{display:flex;gap:8px;flex-wrap:wrap}
+.newidea .field{flex:1;min-width:200px;padding:10px 12px}
+.newidea .btn{padding:10px 14px}
+.current{display:flex;flex-direction:column;gap:4px}
+.current .ptitle{font-size:1.35rem}
+.rounds{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:640px){.rounds{grid-template-columns:1fr}}
+.round{border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.round.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.rhead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.rhead h3{font-size:.95rem}
+.facts{display:flex;gap:14px;flex-wrap:wrap;font-size:.82rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.facts b{color:var(--fg)}
+.bars{display:flex;flex-direction:column;gap:5px}
+.barrow{display:grid;grid-template-columns:1.2em 1fr 1.6em;gap:8px;align-items:center;font-variant-numeric:tabular-nums;font-size:.82rem}
+.barrow b{font-family:var(--display)}
+.track{height:10px;border-radius:5px;background:var(--bg);overflow:hidden}
+.fill{height:100%;border-radius:5px}
+.answers{display:flex;flex-wrap:wrap;gap:6px}
+.ans{font-size:.78rem;padding:3px 8px;border-radius:8px;background:var(--bg);display:inline-flex;gap:6px}
+.ans b{font-family:var(--display);font-size:.75rem}
+.ans.pending{color:var(--muted);border:1px dashed var(--line);background:transparent}
+.ctrl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:.82rem}
+.mini{border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-weight:600;font-size:.8rem}
+.mini.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.nbox{width:3.2em;text-align:center;border:1px solid var(--line);border-radius:6px;padding:3px;font-variant-numeric:tabular-nums}
+.impact{display:flex;align-items:baseline;gap:14px;padding:12px 14px;border-radius:12px;background:var(--accent-soft);flex-wrap:wrap}
+.tablewrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;min-width:560px;font-size:.85rem}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
+th{font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600}
+td.n,th.n{text-align:right}
+tr.cur td{background:var(--accent-soft)}
+.ibar{display:inline-block;height:8px;border-radius:4px;background:var(--accent);margin-left:8px;vertical-align:middle}
+.toggle{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:.78rem}
+.toggle span{padding:5px 9px}.toggle .on{background:var(--accent);color:var(--accent-fg)}
+
+/* ---------- экран для демонстрации ---------- */
+.share{background:var(--ink);color:var(--ink-fg);border-radius:14px;padding:32px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:32px;align-items:center}
+@media (max-width:700px){.share{grid-template-columns:minmax(0,1fr)}}
+.share .qr{max-width:240px}
+.share .ptitle{font-size:1.6rem}
+.share .url{font-size:1.05rem;color:#d4e2db}
+.note{font-size:.82rem;color:var(--muted)}
+</style>
+
+<div class="sheet">
+  <header>
+    <div class="eyebrow">Брейншторм ВРФ · макеты на согласование</div>
+    <h1>Импакт идей: как это выглядит</h1>
+    <p class="lead">Участники голосуют с телефона по QR-коду, ведущий управляет раундами в приложении на компьютере. Имена, идеи и оценки ниже — пример, не реальные данные.</p>
+  </header>
+
+  <!-- ===== Участник ===== -->
+  <section class="sec">
+    <div class="sechead"><h2>Участник · телефон</h2><span class="tag">открывается по QR-коду, без входа</span></div>
+    <div class="phones">
+      <div class="phonecap">
+        <div class="phone"><div class="screen">
+          <div class="sbar"><span>14:02</span><span>●●● 5G</span></div>
+          <div class="app">
+            <div class="brand"><span class="dot"></span>Брейншторм ВРФ</div>
+            <div class="ptitle">Как вас зовут?</div>
+            <p class="note" style="margin:0">Имя увидит только ведущий — рядом с вашими оценками.</p>
+            <div class="field focus">Катя</div>
+            <div class="spacer"></div>
+            <div class="btn primary">Войти</div>
+          </div>
+        </div></div>
+        <p><b>1. Вход.</b> Имя вводится один раз, телефон его запомнит.</p>
+      </div>
+
+      <div class="phonecap">
+        <div class="phone"><div class="screen">
+          <div class="sbar"><span>14:03</span><span>●●● 5G</span></div>
+          <div class="app">
+            <div class="brand"><span class="dot"></span>Брейншторм ВРФ · Катя</div>
+            <div class="wait">
+              <div class="pulse"></div>
+              <div class="ptitle" style="color:var(--fg)">Ждём ведущего</div>
+              <div>Вопрос появится сам, когда ведущий зачитает идею. Обновлять страницу не нужно.</div>
+            </div>
+          </div>
+        </div></div>
+        <p><b>2. Ожидание.</b> Между раундами экран спокойный.</p>
+      </div>
+
+      <div class="phonecap">
+        <div class="phone"><div class="screen">
+          <div class="sbar"><span>14:05</span><span>●●● 5G</span></div>
+          <div class="app">
+            <span class="pill live">Охват · идёт голосование</span>
+            <div class="ptitle">Бейдж «Документы проверены» в поисковой выдаче</div>
+            <div class="scale">
+              <div><b>1</b><span>Узкая ниша: одна категория или редкое действие</span></div>
+              <div><b>2</b><span>Заметный сегмент: одна роль в типовом сценарии</span></div>
+              <div><b>3</b><span>Почти все: главная, профиль, выдача</span></div>
+            </div>
+            <div class="spacer"></div>
+            <div class="scores"><div class="score">1</div><div class="score">2</div><div class="score sel">3</div></div>
+            <div class="btn primary">Отправить</div>
+          </div>
+        </div></div>
+        <p><b>3. Голосование.</b> Вопрос со шкалой и примерами, три большие кнопки.</p>
+      </div>
+
+      <div class="phonecap">
+        <div class="phone"><div class="screen">
+          <div class="sbar"><span>14:05</span><span>●●● 5G</span></div>
+          <div class="app">
+            <span class="pill live">Охват · идёт голосование</span>
+            <div class="ptitle">Бейдж «Документы проверены» в поисковой выдаче</div>
+            <div class="okbox">
+              <span class="eyebrow">Ваша оценка</span>
+              <span class="big" style="font-size:2.4rem">3</span>
+              <span>Принята. До закрытия раунда можно изменить.</span>
+            </div>
+            <div class="spacer"></div>
+            <div class="scores"><div class="score">1</div><div class="score">2</div><div class="score sel">3</div></div>
+            <div class="btn off">Изменить оценку</div>
+          </div>
+        </div></div>
+        <p><b>4. Принято.</b> Видно, что голос дошёл; после закрытия — «Ждём следующий раунд».</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Ведущий ===== -->
+  <section class="sec">
+    <div class="sechead"><h2>Ведущий · приложение на компьютере</h2><span class="tag">Tauri + Vue 3</span></div>
+    <div class="win">
+      <div class="titlebar"><span class="lights"><i></i><i></i><i></i></span><span class="t">Импакт идей ВРФ</span><span>● на связи</span></div>
+      <div class="hostgrid">
+        <aside class="side">
+          <div class="eyebrow">Ссылка для участников</div>
+          <div class="qr"><svg viewBox="0 0 29 29" shape-rendering="crispEdges" aria-label="QR-код (пример)"><rect width="29" height="29" fill="#fff"/><path fill="#0d1714" d="M2 2h7v7H2zM3 3v5h5V3zM4 4h3v3H4zM20 2h7v7h-7zM21 3v5h5V3zM22 4h3v3h-3zM2 20h7v7H2zM3 21v5h5v-5zM4 22h3v3H4zM11 2h1v1h-1zM13 2h2v1h-2zM11 4h2v2h-2zM14 5h2v1h-2zM12 7h1v2h-1zM15 7h2v1h-2zM17 3h1v3h-1zM11 11h2v1h-2zM14 11h3v1h-3zM18 11h1v2h-1zM20 11h2v1h-2zM24 11h3v1h-3zM2 11h3v1H2zM6 12h3v1H6zM3 14h2v2H3zM7 14h1v3H7zM11 13h1v3h-1zM13 14h3v1h-3zM17 15h2v2h-2zM21 13h2v2h-2zM25 14h2v1h-2zM23 16h1v2h-1zM12 17h2v1h-2zM15 18h1v2h-1zM19 18h3v1h-3zM25 18h2v2h-2zM11 20h1v3h-1zM13 21h3v1h-3zM17 20h1v2h-1zM20 21h2v2h-2zM23 21h1v1h-1zM25 22h2v1h-2zM12 24h2v2h-2zM15 24h3v1h-3zM19 24h1v3h-1zM21 25h3v1h-3zM25 25h2v2h-2zM16 26h2v1h-2zM2 17h2v1H2zM5 18h3v1H5z"/></svg></div>
+          <div class="url">vrf-impact-vote.workers.dev</div>
+          <div class="sbtn">Показать QR на весь экран</div>
+          <div class="eyebrow">На связи · 6</div>
+          <div class="people">
+            <div class="person"><span>Аня</span><span class="st ok">ответила</span></div>
+            <div class="person"><span>Дима</span><span class="st ok">ответил</span></div>
+            <div class="person"><span>Катя</span><span class="st ok">ответила</span></div>
+            <div class="person"><span>Лёва</span><span class="st ok">ответил</span></div>
+            <div class="person"><span>Рита</span><span class="st">думает…</span></div>
+            <div class="person"><span>Саша</span><span class="st">думает…</span></div>
+          </div>
+        </aside>
+        <div class="main">
+          <div class="newidea"><div class="field">Новая идея — впишите и нажмите Enter</div><div class="btn primary">Голосовать за охват</div></div>
+
+          <div class="current">
+            <div class="eyebrow">Идея 4 из 4</div>
+            <div class="ptitle">Бейдж «Документы проверены» в поисковой выдаче</div>
+          </div>
+
+          <div class="rounds">
+            <div class="round on">
+              <div class="rhead"><h3>Охват</h3><span class="pill live">идёт · 4 из 6</span></div>
+              <div class="big" style="font-size:2.4rem">2,5</div>
+              <div class="facts"><span>сумма <b>10</b></span><span>оценок <b>4</b></span><span>делим на <span class="nbox">4</span> авто</span></div>
+              <div class="bars">
+                <div class="barrow"><b>1</b><div class="track"><div class="fill" style="width:0;background:var(--s1)"></div></div><span>0</span></div>
+                <div class="barrow"><b>2</b><div class="track"><div class="fill" style="width:50%;background:var(--s2)"></div></div><span>2</span></div>
+                <div class="barrow"><b>3</b><div class="track"><div class="fill" style="width:50%;background:var(--s3)"></div></div><span>2</span></div>
+              </div>
+              <div class="answers">
+                <span class="ans">Аня <b>3</b></span><span class="ans">Дима <b>2</b></span><span class="ans">Катя <b>3</b></span><span class="ans">Лёва <b>2</b></span><span class="ans pending">Рита</span><span class="ans pending">Саша</span>
+              </div>
+              <div class="ctrl"><span class="mini primary">Закрыть раунд</span><span class="mini">Переголосовать</span><span class="note">± оценки вручную</span></div>
+            </div>
+            <div class="round">
+              <div class="rhead"><h3>Сила</h3><span class="note">ещё не начат</span></div>
+              <p class="note" style="margin:0">Насколько это толкает пройти проверку?</p>
+              <div class="spacer"></div>
+              <div class="ctrl"><span class="mini">Начать после «Охвата»</span></div>
+            </div>
+          </div>
+
+          <div class="impact"><span class="eyebrow">Импакт</span><span class="big" style="font-size:1.7rem">—</span><span class="note">появится после «Силы» · охват + сила, от 2 до 6</span></div>
+
+          <div>
+            <div class="sechead" style="justify-content:space-between;margin-bottom:8px"><h3>Итог по идеям</h3>
+              <span class="ctrl"><span class="toggle"><span class="on">охват + сила</span><span>охват × сила</span></span><span class="mini">Копировать для Boardmix</span></span></div>
+            <div class="tablewrap"><table>
+              <thead><tr><th>Идея</th><th class="n">Охват</th><th class="n">Сила</th><th>Импакт</th><th class="n">Голосов</th></tr></thead>
+              <tbody>
+                <tr><td>Продлённая отмена брони для проверенных</td><td class="n">2,3</td><td class="n">2,7</td><td><b>5,0</b><span class="ibar" style="width:66px"></span></td><td class="n">6 / 6</td></tr>
+                <tr><td>Проверка перед первой сделкой с доставкой</td><td class="n">2,0</td><td class="n">2,8</td><td><b>4,8</b><span class="ibar" style="width:64px"></span></td><td class="n">6 / 5</td></tr>
+                <tr><td>Попап после публикации объявления</td><td class="n">2,2</td><td class="n">1,2</td><td><b>3,4</b><span class="ibar" style="width:45px"></span></td><td class="n">6 / 6</td></tr>
+                <tr class="cur"><td>Бейдж «Документы проверены» в поисковой выдаче</td><td class="n">2,5</td><td class="n">—</td><td>—</td><td class="n">4 / —</td></tr>
+              </tbody>
+            </table></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Экран для Zoom ===== -->
+  <section class="sec">
+    <div class="sechead"><h2>QR на весь экран · для демонстрации в Zoom</h2><span class="tag">одна кнопка в приложении</span></div>
+    <div class="share">
+      <div class="qr"><svg viewBox="0 0 29 29" shape-rendering="crispEdges" aria-label="QR-код (пример)"><rect width="29" height="29" fill="#fff"/><path fill="#0d1714" d="M2 2h7v7H2zM3 3v5h5V3zM4 4h3v3H4zM20 2h7v7h-7zM21 3v5h5V3zM22 4h3v3h-3zM2 20h7v7H2zM3 21v5h5v-5zM4 22h3v3H4zM11 2h1v1h-1zM13 2h2v1h-2zM11 4h2v2h-2zM14 5h2v1h-2zM12 7h1v2h-1zM15 7h2v1h-2zM17 3h1v3h-1zM11 11h2v1h-2zM14 11h3v1h-3zM18 11h1v2h-1zM20 11h2v1h-2zM24 11h3v1h-3zM2 11h3v1H2zM6 12h3v1H6zM3 14h2v2H3zM7 14h1v3H7zM11 13h1v3h-1zM13 14h3v1h-3zM17 15h2v2h-2zM21 13h2v2h-2zM25 14h2v1h-2zM23 16h1v2h-1zM12 17h2v1h-2zM15 18h1v2h-1zM19 18h3v1h-3zM25 18h2v2h-2zM11 20h1v3h-1zM13 21h3v1h-3zM17 20h1v2h-1zM20 21h2v2h-2zM23 21h1v1h-1zM25 22h2v1h-2zM12 24h2v2h-2zM15 24h3v1h-3zM19 24h1v3h-1zM21 25h3v1h-3zM25 25h2v2h-2zM16 26h2v1h-2zM2 17h2v1H2zM5 18h3v1H5z"/></svg></div>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div class="eyebrow" style="color:#93a49c">Наведите камеру телефона</div>
+        <div class="ptitle">Оцениваем идеи: охват и сила</div>
+        <div class="url">vrf-impact-vote.workers.dev</div>
+        <div style="color:#b9c8c1">Подключились: 6 · ссылку можно скопировать в чат Zoom</div>
+      </div>
+    </div>
+  </section>
+</div>

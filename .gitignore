@@ -1,0 +1,7 @@
+node_modules/
+dist/
+target/
+.wrangler/
+.dev.vars
+КЛЮЧ ВЕДУЩЕГО.txt
+.DS_Store

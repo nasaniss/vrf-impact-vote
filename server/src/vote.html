@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Оценка идей · Брейншторм ВРФ</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Unbounded:wght@700&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/vue/3.5.13/vue.global.prod.min.js"></script>
+<style>
+:root{
+  --bg:#ffffff; --fg:#16201c; --muted:#62706a; --line:#d8dfdb;
+  --accent:#0f7a5a; --accent-fg:#ffffff; --accent-soft:#e0f0e9; --warn:#b4590f;
+  --display:"Unbounded","Golos Text",system-ui,sans-serif;
+  --body:"Golos Text",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#121916; --fg:#e6eee9; --muted:#95a49d; --line:#2a3631;
+  --accent:#3fc596; --accent-fg:#05261b; --accent-soft:#1b372c; --warn:#f0a35e; color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16px;line-height:1.45;
+  padding:max(14px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(22px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
+[v-cloak]{display:none}
+.app{max-width:520px;margin:0 auto;min-height:calc(100dvh - 40px);display:flex;flex-direction:column;gap:16px}
+.brand{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:600;font-size:.85rem;color:var(--muted)}
+.brand .l{display:flex;align-items:center;gap:8px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--accent)}
+.dot.off{background:var(--warn)}
+.namebtn{font:inherit;font-size:.82rem;font-weight:600;color:var(--fg);background:var(--bg);border:1.5px solid var(--line);border-radius:999px;padding:6px 12px;cursor:pointer;white-space:nowrap}
+.asked{border-radius:12px;padding:12px 14px;background:var(--accent-soft);border:1.5px solid var(--warn);font-weight:500}
+h1{font-family:var(--display);font-weight:700;font-size:1.35rem;line-height:1.25;margin:0;text-wrap:balance}
+.note{color:var(--muted);font-size:.9rem;margin:0}
+input{font:inherit;font-size:1.05rem;color:var(--fg);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:14px;width:100%}
+input:focus{outline:none;border-color:var(--accent)}
+.btn{font:inherit;font-weight:600;font-size:1.05rem;border-radius:12px;padding:15px;border:1.5px solid var(--line);background:var(--bg);color:var(--fg);width:100%;cursor:pointer}
+.btn.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.btn:disabled{opacity:.45;cursor:default}
+.btn:focus-visible,.score:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.spacer{flex:1}
+.pill{align-self:flex-start;font-size:.78rem;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--accent-soft)}
+.pill.live::before{content:"● ";color:var(--accent)}
+.scale{display:flex;flex-direction:column;font-size:.85rem}
+.scale div{display:grid;grid-template-columns:1.6em 1fr;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+.scale b{font-family:var(--display)}
+.scale span{color:var(--muted)}
+.scale small{display:block;color:var(--muted);opacity:.8;font-size:.78rem}
+.scores{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.score{font:inherit;font-family:var(--display);font-weight:700;font-size:2rem;padding:16px 0;border-radius:14px;border:2px solid var(--line);background:var(--bg);color:var(--fg);cursor:pointer}
+.score.sel{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.okbox{border-radius:14px;background:var(--accent-soft);padding:16px;display:flex;flex-direction:column;gap:4px}
+.eyebrow{font-size:.72rem;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);font-weight:600}
+.big{font-family:var(--display);font-weight:700;font-size:2.6rem;line-height:1;font-variant-numeric:tabular-nums}
+.wait{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;color:var(--muted);padding:24px 0}
+.wait h1{color:var(--fg)}
+.pulse{width:58px;height:58px;border-radius:50%;border:3px solid var(--accent-soft);border-top-color:var(--accent)}
+@media (prefers-reduced-motion:no-preference){.pulse{animation:spin 1.4s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}}
+.warn{color:var(--warn);font-size:.9rem;margin:0}
+</style>
+</head>
+<body>
+<div id="app" class="app" v-cloak>
+  <div class="brand">
+    <span class="l"><span class="dot" :class="{off:!online}"></span>{{ meeting || "Брейншторм ВРФ" }}<template v-if="name && !editing"> · {{ name }}</template></span>
+    <button v-if="name && !editing" class="namebtn" @click="startEdit">✎ Сменить имя</button>
+  </div>
+
+  <!-- 1. Имя -->
+  <template v-if="!name || editing">
+    <div v-if="asked" class="asked">Ведущий просит поменять имя: укажите, пожалуйста, настоящее имя.</div>
+    <h1>{{ name ? "Как вас подписать?" : "Как вас зовут?" }}</h1>
+    <p class="note">Имя увидит только ведущий — рядом с вашими оценками.</p>
+    <input id="name" v-model="draft" maxlength="60" autocomplete="given-name" placeholder="Имя" @keydown.enter="saveName">
+    <div class="spacer"></div>
+    <button class="btn primary" :disabled="!draft.trim()" @click="saveName">{{ name ? "Сохранить" : "Войти" }}</button>
+    <button v-if="name && !asked" class="btn" @click="editing = false">Отмена</button>
+  </template>
+
+  <!-- 2. Нет связи -->
+  <div v-else-if="!online && !everOnline" class="wait">
+    <div class="pulse"></div><h1>Подключаемся…</h1>
+  </div>
+
+  <!-- 3. Ждём ведущего -->
+  <div v-else-if="!cur" class="wait">
+    <div class="pulse"></div>
+    <h1>Ждём ведущего</h1>
+    <div>Вопрос появится сам, когда ведущий зачитает идею. Обновлять страницу не нужно.</div>
+  </div>
+
+  <!-- 4. Голосование -->
+  <template v-else-if="cur.status === 'open'">
+    <span class="pill live">{{ Q[cur.round].label }} · идёт голосование</span>
+    <h1>{{ cur.title }}</h1>
+    <template v-if="my && !changing">
+      <div class="okbox">
+        <span class="eyebrow">Ваша оценка</span>
+        <span class="big">{{ my }}</span>
+        <span>Принята. До закрытия раунда можно изменить.</span>
+      </div>
+      <div class="spacer"></div>
+      <button class="btn" @click="changing = true; pick = my">Изменить оценку</button>
+    </template>
+    <template v-else>
+      <p class="note"><b>{{ Q[cur.round].q }}</b></p>
+      <div class="scale">
+        <div v-for="r in Q[cur.round].rows" :key="r[0]"><b>{{ r[0] }}</b><span>{{ r[1] }}<small>{{ r[2] }}</small></span></div>
+      </div>
+      <div class="spacer"></div>
+      <div class="scores" role="group" aria-label="Оценка">
+        <button v-for="n in [1,2,3]" :key="n" class="score" :class="{sel: pick === n}" :aria-pressed="pick === n" @click="pick = n">{{ n }}</button>
+      </div>
+      <button class="btn primary" :disabled="!pick || sending || !online" @click="send">{{ sending ? 'Отправляем…' : 'Отправить' }}</button>
+    </template>
+  </template>
+
+  <!-- 5. Раунд закрыт -->
+  <template v-else>
+    <span class="pill">{{ Q[cur.round].label }} · раунд закрыт</span>
+    <h1>{{ cur.title }}</h1>
+    <div v-if="avg != null" class="okbox"><span class="eyebrow">Средний балл</span><span class="big">{{ fmt(avg) }}</span></div>
+    <div class="wait"><div class="pulse"></div><div>Ждём следующий раунд.</div></div>
+  </template>
+
+  <p v-if="notice" class="warn">{{ notice }}</p>
+  <p v-if="name && !editing && !online && everOnline" class="warn">Связь пропала, переподключаемся…</p>
+</div>
+
+<script>
+const Q = {
+  reach: {label: "Охват", q: "Сколько людей это увидят?", rows: [
+    ["1", "Узкая ниша: одна категория или редкое действие", "ДКП при продаже авто, онлайн-просмотр квартиры, бесконтактное заселение"],
+    ["2", "Заметный сегмент: одна роль в типовом сценарии", "все селлеры при публикации, покупатели с доставкой, исполнители услуг"],
+    ["3", "Почти все пользователи", "главная, профиль, поисковая выдача"]]},
+  strength: {label: "Сила", q: "Насколько это толкает пройти проверку?", rows: [
+    ["1", "Просто напоминание, выгода неочевидна", "баннер, попап, галочка у других людей"],
+    ["2", "Понятная личная выгода", "«продаёшь быстрее», бонусы, продлённая отмена брони"],
+    ["3", "Без ВРФ не получишь то, что нужно прямо сейчас", "обязательная проверка, закрытая функция"]]}
+};
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} }
+};
+function makeVid() { return (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()) + Date.now()).replace(/[^a-z0-9]/gi, "").toLowerCase().slice(0, 20); }
+
+Vue.createApp({
+  data() {
+    let vid = store.get("vrf_vid");
+    if (!vid || !/^[a-z0-9]{8,32}$/.test(vid)) { vid = makeVid(); store.set("vrf_vid", vid); }
+    return { Q, vid, name: store.get("vrf_name") || "", draft: store.get("vrf_name") || "", editing: false, asked: false, meeting: "",
+      online: false, everOnline: false, cur: null, my: null, avg: null, pick: null, changing: false, sending: false, notice: "" };
+  },
+  mounted() { this.connect(); },
+  methods: {
+    fmt(n) { return n == null ? "—" : (Math.round(n * 10) / 10).toLocaleString("ru-RU", {minimumFractionDigits: 1, maximumFractionDigits: 1}); },
+    connect() {
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      const room = (location.pathname.match(/^\/r\/([a-z0-9]{6,32})/) || [])[1] || "";
+      const ws = new WebSocket(`${proto}://${location.host}/ws?role=voter&room=${room}`);
+      this.ws = ws;
+      ws.onopen = () => { this.online = true; this.everOnline = true; this.retry = 0; this.hello(); };
+      ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } this.apply(m); };
+      ws.onclose = () => {
+        this.online = false; this.sending = false;
+        const delay = Math.min(8000, 500 * Math.pow(2, this.retry = (this.retry || 0) + 1));
+        setTimeout(() => this.connect(), delay);
+      };
+      ws.onerror = () => { try { ws.close(); } catch {} };
+    },
+    hello() { if (this.name && this.online) this.ws.send(JSON.stringify({ t: "hello", vid: this.vid, name: this.name })); },
+    apply(m) {
+      if (m.t === "error") { this.notice = m.message; return; }
+      if (m.t === "askRename") { this.asked = true; this.startEdit(); return; }
+      if (m.t !== "q") return;
+      this.meeting = m.meeting || "";
+      if (this.meeting) document.title = this.meeting;
+      const prevRound = this.cur && this.cur.roundId;
+      this.cur = m.cur; this.my = m.my || null; this.avg = m.avg ?? null; this.sending = false;
+      this.notice = m.notice || "";
+      if (!this.cur || this.cur.roundId !== prevRound) { this.pick = null; this.changing = false; }
+      if (this.my && this.pick === this.my) this.changing = false;
+    },
+    send() {
+      if (!this.pick || !this.cur || !this.online) return;
+      this.sending = true;
+      this.ws.send(JSON.stringify({ t: "vote", roundId: this.cur.roundId, score: this.pick }));
+    },
+    startEdit() { this.draft = this.name; this.editing = true; this.$nextTick(() => document.getElementById("name")?.focus()); },
+    saveName() {
+      const n = this.draft.replace(/\s+/g, " ").trim().slice(0, 60);
+      if (!n) return;
+      this.name = n; store.set("vrf_name", n); this.editing = false; this.asked = false; this.hello();
+    }
+  }
+}).mount("#app");
+</script>
+</body>
+</html>

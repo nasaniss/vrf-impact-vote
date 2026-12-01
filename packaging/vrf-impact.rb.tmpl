@@ -1,0 +1,18 @@
+cask "vrf-impact" do
+  version "__VERSION__"
+  sha256 "__SHA256__"
+
+  url "https://github.com/__REPO__/releases/download/v#{version}/VRF-Impact_#{version}_universal.zip"
+  name "VRF Impact"
+  desc "Host app for team voting on idea impact (reach and strength)"
+  homepage "https://github.com/__REPO__"
+
+  app "VRF Impact.app"
+
+  # Приложение не подписано сертификатом Apple — снимаем карантин, чтобы оно открывалось
+  postflight do
+    system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{appdir}/VRF Impact.app"]
+  end
+
+  zap trash: "~/Library/WebKit/ru.vrf.impactvote"
+end

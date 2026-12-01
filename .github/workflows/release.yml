@@ -1,0 +1,89 @@
+# Сборка приложения ведущего под macOS и выпуск релиза.
+# Запуск: пуш тега вида v0.2.0 (или вручную во вкладке Actions).
+# После релиза обновляет формулу в Homebrew tap, если задан секрет TAP_DEPLOY_KEY.
+name: Release macOS
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Версия, например 0.2.0"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    env:
+      TAP_REPO: ${{ vars.TAP_REPO }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Версия
+        id: ver
+        run: |
+          V="${{ github.event.inputs.version }}"
+          [ -z "$V" ] && V="${GITHUB_REF_NAME#v}"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          jq --arg v "$V" '.version = $v' host/src-tauri/tauri.conf.json > /tmp/conf.json && mv /tmp/conf.json host/src-tauri/tauri.conf.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Rust
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            host/src-tauri/target
+          key: cargo-${{ hashFiles('host/src-tauri/Cargo.lock') }}
+
+      - name: Сборка
+        working-directory: host
+        run: |
+          npm ci
+          npx tauri build --target universal-apple-darwin --bundles app
+
+      - name: Архив
+        id: zip
+        run: |
+          V="${{ steps.ver.outputs.version }}"
+          APP="host/src-tauri/target/universal-apple-darwin/release/bundle/macos/VRF Impact.app"
+          ZIP="VRF-Impact_${V}_universal.zip"
+          ditto -c -k --keepParent "$APP" "$ZIP"
+          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+          echo "sha=$(shasum -a 256 "$ZIP" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Релиз
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: VRF Impact ${{ steps.ver.outputs.version }}
+          files: ${{ steps.zip.outputs.zip }}
+          body: |
+            Приложение ведущего для голосования «Импакт идей».
+            Установка: `brew install --cask ${{ vars.TAP_NAME }}/vrf-impact`
+
+      - name: Обновить Homebrew tap
+        if: env.TAP_REPO != ''
+        env:
+          TAP_DEPLOY_KEY: ${{ secrets.TAP_DEPLOY_KEY }}
+        run: |
+          [ -z "$TAP_DEPLOY_KEY" ] && { echo "Нет TAP_DEPLOY_KEY — пропускаю"; exit 0; }
+          mkdir -p ~/.ssh && echo "$TAP_DEPLOY_KEY" > ~/.ssh/tap && chmod 600 ~/.ssh/tap
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/tap -o StrictHostKeyChecking=accept-new"
+          git clone "git@github.com:${TAP_REPO}.git" tap
+          V="${{ steps.ver.outputs.version }}"; SHA="${{ steps.zip.outputs.sha }}"
+          sed -e "s/__VERSION__/$V/" -e "s/__SHA256__/$SHA/" -e "s#__REPO__#${{ github.repository }}#g" packaging/vrf-impact.rb.tmpl > tap/Casks/vrf-impact.rb
+          cd tap
+          git config user.name "github-actions"; git config user.email "actions@users.noreply.github.com"
+          git add Casks/vrf-impact.rb
+          git commit -m "vrf-impact $V" && git push || echo "Без изменений"
