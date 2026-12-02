@@ -5,8 +5,13 @@ import QRCode from "qrcode";
 const Q = {
   reach: { label: "Охват", q: "Сколько людей это увидят?" },
   strength: { label: "Сила", q: "Насколько это толкает пройти проверку?" },
+  conf: { label: "Уверенность", q: "Насколько вы верите в эту идею? 0 — есть препятствие" },
 };
-const ROUNDS = ["reach", "strength"];
+const ROUNDS = ["reach", "strength", "conf"];
+// наименьшая оценка: охват и сила 1–3, уверенность 0–3
+const MIN = { reach: 1, strength: 1, conf: 0 };
+const minOf = (k) => MIN[k] ?? 1;
+const zerosOf = (k) => new Array(4 - minOf(k)).fill(0);
 
 /* ---------- настройки подключения ---------- */
 const load = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
@@ -63,20 +68,28 @@ watch(voteUrl, async (u) => {
 
 /* ---------- расчёты ---------- */
 const fmt = (n) => n == null || !isFinite(n) ? "—" : (Math.round(n * 10) / 10).toLocaleString("ru-RU", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-function distOf(answers) { const d = [0, 0, 0]; for (const a of answers || []) if (a.score >= 1 && a.score <= 3) d[a.score - 1]++; return d; }
+const fmt2 = (n) => n == null || !isFinite(n) ? "—" : (Math.round(n * 100) / 100).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtK = (key, n) => key === "conf" ? fmt2(n) : fmt(n);
+const BLOCKED = "⛔ Есть препятствие";
+function distOf(answers, key) { const lo = minOf(key), d = zerosOf(key); for (const a of answers || []) if (a.score >= lo && a.score <= 3) d[a.score - lo]++; return d; }
 function roundInfo(idea, key) {
   const r = idea && idea.r && idea.r[key];
   if (!r) return null;
+  const lo = minOf(key);
   const isLive = !!(live.value && live.value.roundId === r.roundId);
   const answers = isLive ? live.value.answers : (r.answers || []);
-  const base = isLive ? distOf(answers) : (r.dist || [0, 0, 0]);
-  const adj = r.adj || [0, 0, 0];
+  const base = isLive ? distOf(answers, key) : (r.dist || zerosOf(key));
+  const adj = r.adj || zerosOf(key);
   const d = base.map((x, i) => Math.max(0, x + (adj[i] || 0)));
-  const count = d[0] + d[1] + d[2];
-  const sum = d[0] + 2 * d[1] + 3 * d[2];
-  const fixed = r.n != null ? r.n : (isLive && st.value?.meetingN != null ? st.value.meetingN : null);
+  const count = d.reduce((a, b) => a + b, 0);
+  const sum = d.reduce((a, x, i) => a + x * (i + lo), 0);
+  // уверенность всегда делим на тех, кто ответил: пустая ячейка = «не голосовал»
+  const fixed = r.n != null ? r.n : (isLive && key !== "conf" && st.value?.meetingN != null ? st.value.meetingN : null);
   const n = fixed != null ? fixed : count;
-  return { r, live: isLive, answers, d, count, sum, n, manualN: r.n != null, fixedN: fixed != null, avg: n > 0 ? sum / n : null, adjusted: adj.some(Boolean) };
+  const vals = d.map((_, i) => i + lo);
+  const blocked = lo === 0 && d[0] > 0;
+  const obstacles = answers.filter((a) => a.score === 0).map((a) => ({ name: a.name, note: a.note || "" }));
+  return { r, live: isLive, answers, d, vals, count, sum, n, manualN: r.n != null, fixedN: fixed != null, avg: n > 0 ? sum / n : null, blocked, obstacles, adjusted: adj.some(Boolean) };
 }
 const formula = computed(() => st.value?.formula || "sum");
 const impact = (a, b) => a == null || b == null ? null : formula.value === "product" ? a * b : a + b;
@@ -88,11 +101,19 @@ const curIndex = computed(() => curIdea.value ? ideas.value.indexOf(curIdea.valu
 const openRound = computed(() => cur.value && cur.value.status === "open" ? cur.value.round : null);
 const curImpact = computed(() => curIdea.value ? impact(roundInfo(curIdea.value, "reach")?.avg ?? null, roundInfo(curIdea.value, "strength")?.avg ?? null) : null);
 
-const rows = computed(() => ideas.value.map((idea, i) => {
-  const a = roundInfo(idea, "reach"), b = roundInfo(idea, "strength");
-  const ar = a ? a.avg : null, as = b ? b.avg : null;
-  return { i, idea, ar, as, imp: impact(ar, as), nr: a ? a.n : null, ns: b ? b.n : null };
-}).filter((r) => r.ar != null || r.as != null).sort((x, y) => (y.imp ?? -1) - (x.imp ?? -1) || x.i - y.i));
+const curRounds = computed(() => ROUNDS.map((key) => ({ key, ri: curIdea.value ? roundInfo(curIdea.value, key) : null })));
+const allRows = computed(() => ideas.value.map((idea, i) => {
+  const a = roundInfo(idea, "reach"), b = roundInfo(idea, "strength"), c = roundInfo(idea, "conf");
+  const ar = a ? a.avg : null, as = b ? b.avg : null, ac = c ? c.avg : null;
+  return { i, idea, ar, as, ac, imp: impact(ar, as), blocked: !!(c && c.blocked), obstacles: c ? c.obstacles : [],
+    nr: a ? a.n : null, ns: b ? b.n : null, nc: c ? c.n : null };
+}).filter((r) => r.ar != null || r.as != null || r.ac != null));
+// Рейтинг: идеи без нулей в уверенности — по выбранному показателю от большего к меньшему; идеи с нулями — отдельным списком.
+const sortBy = ref(load("vrf_sort", "conf"));
+watch(sortBy, (v) => save("vrf_sort", v));
+const byKey = (k) => (x, y) => (y[k] ?? -1) - (x[k] ?? -1) || (y[k === "ac" ? "imp" : "ac"] ?? -1) - (x[k === "ac" ? "imp" : "ac"] ?? -1) || x.i - y.i;
+const rows = computed(() => allRows.value.filter((r) => !r.blocked).sort(byKey(sortBy.value === "conf" ? "ac" : "imp")));
+const blockedRows = computed(() => allRows.value.filter((r) => r.blocked).sort(byKey("imp")));
 const maxImpact = computed(() => formula.value === "product" ? 9 : 6);
 const answeredIds = computed(() => new Set((live.value?.answers || []).map((a) => a.vid)));
 
@@ -101,7 +122,8 @@ function roundState(idea, key) {
   const ri = roundInfo(idea, key);
   if (!ri) return { kind: "wait", text: "ждёт" };
   if (ri.live) return { kind: "live", text: "идёт" };
-  return { kind: "done", text: fmt(ri.avg) };
+  if (ri.blocked) return { kind: "bad", text: "⛔" };
+  return { kind: "done", text: fmtK(key, ri.avg) };
 }
 // следующий вопрос: сначала оставшийся раунд текущей идеи, потом по порядку очереди
 const nextQ = computed(() => {
@@ -219,8 +241,12 @@ async function copyLink() { if (await writeClipboard(voteUrl.value)) { linkCopie
 /* ---------- копирование для Boardmix ---------- */
 const copied = ref(""), tsvText = ref(""), showTsv = ref(false), tsvBox = ref(null);
 async function copyTsv() {
-  const lines = ["Идея\tОхват (ср.)\tСила (ср.)\tИмпакт\tГолосов (охват / сила)"].concat(rows.value.map((r) =>
-    [r.idea.title.replace(/[\t\n]/g, " "), fmt(r.ar), fmt(r.as), fmt(r.imp), `${r.nr ?? "—"} / ${r.ns ?? "—"}`].join("\t")));
+  const clean = (t) => String(t).replace(/[\t\n]/g, " ");
+  const lines = ["Идея\tОхват (ср.)\tСила (ср.)\tИмпакт\tУверенность (ср.)\tПрепятствия\tГолосов (охват / сила / уверенность)"].concat(
+    [...rows.value, ...blockedRows.value].map((r) =>
+      [clean(r.idea.title), fmt(r.ar), fmt(r.as), fmt(r.imp), r.blocked ? BLOCKED : fmt2(r.ac),
+        clean(r.obstacles.map((o) => o.name + ": " + (o.note || "без пояснения")).join("; ")),
+        `${r.nr ?? "—"} / ${r.ns ?? "—"} / ${r.nc ?? "—"}`].join("\t")));
   const text = lines.join("\n");
   try { await navigator.clipboard.writeText(text); copied.value = "Скопировано"; }
   catch {
@@ -234,7 +260,7 @@ async function copyTsv() {
 function onKey(e) { if (e.key === "Escape") { if (showSettings.value) showSettings.value = false; else if (fullQr.value) fullQr.value = false; else if (wiz.value.open && canCloseWizard.value) wiz.value.open = false; } }
 onMounted(() => window.addEventListener("keydown", onKey));
 onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
-const DEFAULT_TITLE = "Оцениваем идеи: охват и сила";
+const DEFAULT_TITLE = "Оцениваем идеи: охват, сила, уверенность";
 const meetingTitle = computed(() => st.value?.title || DEFAULT_TITLE);
 function fit(el) { if (!el) return; el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; }
 function setTitle(e) { const v = e.target.value.replace(/\s+/g, " ").trim(); if (v !== (st.value?.title || "")) act("setTitle", { title: v === DEFAULT_TITLE ? "" : v }); if (!v) e.target.value = DEFAULT_TITLE; }
@@ -339,46 +365,51 @@ function reconnect() { closedByUs = true; try { ws && ws.close(); } catch {} ret
             </div>
 
             <div class="rounds">
-              <div v-for="key in ROUNDS" :key="key" class="round" :class="{ on: roundInfo(curIdea, key)?.live }">
+              <div v-for="{ key, ri } in curRounds" :key="key" class="round" :class="{ on: ri?.live, bad: ri?.blocked }">
                 <div class="rhead">
                   <h3>{{ Q[key].label }}</h3>
-                  <span v-if="roundInfo(curIdea, key)?.live" class="pill live">идёт · {{ roundInfo(curIdea, key).count }} из {{ people.length }}</span>
-                  <span v-else-if="roundInfo(curIdea, key)" class="note">закрыт</span>
+                  <span v-if="ri?.live" class="pill live">идёт · {{ ri.count }} из {{ people.length }}</span>
+                  <span v-else-if="ri" class="note">закрыт</span>
                   <span v-else class="note">ещё не задан</span>
                 </div>
-                <template v-if="!roundInfo(curIdea, key)">
+                <template v-if="!ri">
                   <p class="note">{{ Q[key].q }}</p>
                   <div class="grow"></div>
                   <div class="row"><button class="btn small" @click="act('start', { ideaId: curIdea.id, round: key })">Задать сейчас</button></div>
                 </template>
                 <template v-else>
-                  <div class="big avg">{{ fmt(roundInfo(curIdea, key).avg) }}</div>
+                  <div v-if="ri.blocked" class="big avg blockedtxt">{{ BLOCKED }}</div>
+                  <div v-else class="big avg">{{ fmtK(key, ri.avg) }}</div>
                   <div class="facts">
-                    <span>сумма <b>{{ roundInfo(curIdea, key).sum }}</b></span>
-                    <span>оценок <b>{{ roundInfo(curIdea, key).count }}</b></span>
-                    <label>делим на <input class="ninput" type="number" min="1" :id="'n-' + key" :placeholder="String(roundInfo(curIdea, key).n)" :value="roundInfo(curIdea, key).manualN ? roundInfo(curIdea, key).n : ''" @change="setN(curIdea, key, $event)"></label>
+                    <span v-if="ri.blocked">средний балл не показываем — обсудите препятствие отдельно</span>
+                    <span>сумма <b>{{ ri.sum }}</b></span>
+                    <span>оценок <b>{{ ri.count }}</b></span>
+                    <label>делим на <input class="ninput" type="number" min="1" :id="'n-' + key" :placeholder="String(ri.n)" :value="ri.manualN ? ri.n : ''" @change="setN(curIdea, key, $event)"></label>
                   </div>
                   <div class="bars">
-                    <div v-for="i in [0, 1, 2]" :key="i" class="barrow">
-                      <b>{{ i + 1 }}</b>
-                      <div class="track"><div class="fill" :class="'s' + (i + 1)" :style="{ width: (roundInfo(curIdea, key).count ? 100 * roundInfo(curIdea, key).d[i] / Math.max(...roundInfo(curIdea, key).d, 1) : 0) + '%' }"></div></div>
-                      <span class="cnt">{{ roundInfo(curIdea, key).d[i] }}</span>
+                    <div v-for="(v, i) in ri.vals" :key="i" class="barrow">
+                      <b>{{ v }}</b>
+                      <div class="track"><div class="fill" :class="'s' + v" :style="{ width: (ri.count ? 100 * ri.d[i] / Math.max(...ri.d, 1) : 0) + '%' }"></div></div>
+                      <span class="cnt">{{ ri.d[i] }}</span>
                       <span class="adj">
-                        <button class="ghost" :aria-label="'Убрать оценку ' + (i + 1)" :disabled="!roundInfo(curIdea, key).d[i]" @click="act('adjust', { ideaId: curIdea.id, round: key, i, delta: -1 })">−</button>
-                        <button class="ghost" :aria-label="'Добавить оценку ' + (i + 1)" @click="act('adjust', { ideaId: curIdea.id, round: key, i, delta: 1 })">+</button>
+                        <button class="ghost" :aria-label="'Убрать оценку ' + v" :disabled="!ri.d[i]" @click="act('adjust', { ideaId: curIdea.id, round: key, i, delta: -1 })">−</button>
+                        <button class="ghost" :aria-label="'Добавить оценку ' + v" @click="act('adjust', { ideaId: curIdea.id, round: key, i, delta: 1 })">+</button>
                       </span>
                     </div>
                   </div>
+                  <ul v-if="ri.obstacles.length" class="obst">
+                    <li v-for="(o, j) in ri.obstacles" :key="j"><b>{{ o.name }}:</b> {{ o.note || "без пояснения" }}</li>
+                  </ul>
                   <div class="answers">
-                    <span v-for="a in roundInfo(curIdea, key).answers" :key="(a.vid || '') + a.name" class="ans">{{ a.name }} <b>{{ a.score }}</b></span>
-                    <template v-if="roundInfo(curIdea, key).live">
+                    <span v-for="a in ri.answers" :key="(a.vid || '') + a.name" class="ans" :class="{ zero: a.score === 0 }">{{ a.name }} <b>{{ a.score }}</b></span>
+                    <template v-if="ri.live">
                       <span v-for="p in people.filter(p => !answeredIds.has(p.vid))" :key="'w' + p.vid" class="ans pending">{{ p.name }}</span>
                     </template>
-                    <span v-if="roundInfo(curIdea, key).adjusted" class="note">есть ручные правки ±</span>
+                    <span v-if="ri.adjusted" class="note">есть ручные правки ±</span>
                   </div>
                   <div class="grow"></div>
                   <div class="row">
-                    <button v-if="roundInfo(curIdea, key).live" class="btn small" @click="act('close')">Закрыть раунд</button>
+                    <button v-if="ri.live" class="btn small" @click="act('close')">Закрыть раунд</button>
                     <button class="btn small" @click="act('start', { ideaId: curIdea.id, round: key })">Переголосовать</button>
                   </div>
                 </template>
@@ -388,7 +419,7 @@ function reconnect() { closedByUs = true; try { ws && ws.close(); } catch {} ret
             <div class="impact">
               <span class="eyebrow">Импакт</span>
               <span class="big">{{ fmt(curImpact) }}</span>
-              <span class="note">{{ curImpact == null ? "появится после обоих вопросов · " : "" }}{{ formula === "product" ? "охват × сила, от 1 до 9" : "охват + сила, от 2 до 6" }}</span>
+              <span class="note">{{ curImpact == null ? "появится после охвата и силы · " : "" }}{{ formula === "product" ? "охват × сила, от 1 до 9" : "охват + сила, от 2 до 6" }}</span>
               <span class="grow"></span>
               <label class="note chk"><input type="checkbox" :checked="!!st?.showToAll" @change="act('setShowAll', { value: $event.target.checked })"> показывать участникам средний балл</label>
             </div>
@@ -408,24 +439,43 @@ function reconnect() { closedByUs = true; try { ws && ws.close(); } catch {} ret
                   <button :aria-pressed="formula !== 'product'" @click="act('setFormula', { formula: 'sum' })">охват + сила</button>
                   <button :aria-pressed="formula === 'product'" @click="act('setFormula', { formula: 'product' })">охват × сила</button>
                 </div>
-                <button class="btn small" :disabled="!rows.length" @click="copyTsv">{{ copied || "Копировать для Boardmix" }}</button>
+                <button class="btn small" :disabled="!rows.length && !blockedRows.length" @click="copyTsv">{{ copied || "Копировать для Boardmix" }}</button>
               </div>
             </div>
-            <div v-if="rows.length" class="tablewrap">
+            <div class="row">
+              <span class="note">Сортировать по</span>
+              <div class="toggle" role="group" aria-label="Сортировка итога">
+                <button :aria-pressed="sortBy === 'conf'" @click="sortBy = 'conf'">уверенности</button>
+                <button :aria-pressed="sortBy !== 'conf'" @click="sortBy = 'impact'">импакту</button>
+              </div>
+            </div>
+            <div v-if="rows.length || blockedRows.length" class="tablewrap">
               <table>
-                <thead><tr><th>Идея</th><th class="n">Охват</th><th class="n">Сила</th><th>Импакт</th><th class="n">Голосов</th></tr></thead>
+                <thead><tr><th>Идея</th><th class="n">Охват</th><th class="n">Сила</th><th>Импакт</th><th class="n">Уверенность</th><th class="n">Голосов</th></tr></thead>
                 <tbody>
                   <tr v-for="r in rows" :key="r.idea.id" :class="{ cur: curIdea && curIdea.id === r.idea.id }">
                     <td>{{ r.idea.title }}</td>
                     <td class="n">{{ fmt(r.ar) }}</td>
                     <td class="n">{{ fmt(r.as) }}</td>
                     <td><b>{{ fmt(r.imp) }}</b><span v-if="r.imp != null" class="ibar" :style="{ width: Math.round(80 * r.imp / maxImpact) + 'px' }"></span></td>
-                    <td class="n">{{ r.nr ?? "—" }} / {{ r.ns ?? "—" }}</td>
+                    <td class="n"><b>{{ fmt2(r.ac) }}</b></td>
+                    <td class="n">{{ r.nr ?? "—" }} / {{ r.ns ?? "—" }} / {{ r.nc ?? "—" }}</td>
+                  </tr>
+                </tbody>
+                <tbody v-if="blockedRows.length">
+                  <tr class="sect"><td colspan="6">⛔ Есть препятствие — обсуждаем отдельно: что за препятствие и можно ли его обойти</td></tr>
+                  <tr v-for="r in blockedRows" :key="r.idea.id" class="bad">
+                    <td>{{ r.idea.title }}<div class="obst-line"><span v-for="(o, j) in r.obstacles" :key="j"><b>{{ o.name }}:</b> {{ o.note || "без пояснения" }}</span></div></td>
+                    <td class="n">{{ fmt(r.ar) }}</td>
+                    <td class="n">{{ fmt(r.as) }}</td>
+                    <td><b>{{ fmt(r.imp) }}</b></td>
+                    <td class="n"><b>{{ BLOCKED }}</b></td>
+                    <td class="n">{{ r.nr ?? "—" }} / {{ r.ns ?? "—" }} / {{ r.nc ?? "—" }}</td>
                   </tr>
                 </tbody>
               </table>
             </div>
-            <p v-else class="note">Здесь появятся оценённые идеи, по убыванию импакта.</p>
+            <p v-else class="note">Здесь появятся оценённые идеи: без препятствий — по убыванию, с препятствием (хотя бы один 0 в уверенности) — отдельным списком.</p>
             <textarea v-if="showTsv" ref="tsvBox" class="tsv" readonly :value="tsvText" aria-label="Таблица для копирования"></textarea>
           </section>
         </main>
@@ -480,9 +530,9 @@ function reconnect() { closedByUs = true; try { ws && ws.close(); } catch {} ret
           </div>
           <div class="field">
             <span class="eyebrow">Идеи для оценки — необязательно, можно добавлять по ходу</span>
-            <p class="note">По каждой идее участники ответят на два вопроса: <b>охват</b> и <b>сила</b>. Идеи встанут в очередь в этом порядке.</p>
+            <p class="note">По каждой идее участники ответят на три вопроса: <b>охват</b>, <b>сила</b> и <b>уверенность</b>. Идеи встанут в очередь в этом порядке.</p>
             <ol v-if="wizItems.length" class="wlist">
-              <li v-for="(t, i) in wizItems" :key="i"><span class="idx">{{ i + 1 }}</span><span class="wt">{{ t }}</span><span class="chip">охват + сила</span><button class="ghost" title="Убрать" @click="wizItems.splice(i, 1)">×</button></li>
+              <li v-for="(t, i) in wizItems" :key="i"><span class="idx">{{ i + 1 }}</span><span class="wt">{{ t }}</span><span class="chip">охват · сила · уверенность</span><button class="ghost" title="Убрать" @click="wizItems.splice(i, 1)">×</button></li>
             </ol>
             <form class="qadd" @submit.prevent="wizAdd">
               <input id="wizIdea" v-model="wizDraft" placeholder="Идея, например: бейдж «Документы проверены» в выдаче" autocomplete="off" @paste="wizPaste">
@@ -608,7 +658,15 @@ function reconnect() { closedByUs = true; try { ws && ws.close(); } catch {} ret
 .chk{display:flex;align-items:center;gap:6px}
 .current{display:flex;flex-direction:column;gap:4px}
 .title{font-family:var(--display);font-size:1.35rem;font-weight:700;line-height:1.25}
-.rounds{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.rounds{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.round.bad{border-color:var(--bad);box-shadow:0 0 0 1px var(--bad) inset}
+.avg.blockedtxt{font-size:1.25rem;color:var(--bad);line-height:1.2}
+.obst{list-style:none;margin:0;padding:8px 10px;border-radius:8px;background:var(--bad-soft);display:flex;flex-direction:column;gap:4px;font-size:.8rem}
+.ans.zero{background:var(--bad-soft)}
+.chip.bad{background:var(--bad-soft);border-color:transparent;color:var(--bad)}
+tr.bad td{background:var(--bad-soft)}
+tr.sect td{font-size:.76rem;font-weight:600;color:var(--bad);border-bottom:none;padding-top:16px}
+.obst-line{display:flex;flex-direction:column;gap:2px;font-size:.76rem;color:var(--muted);margin-top:3px}
 .round{border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:11px;min-width:0}
 .round.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
 .rhead{display:flex;justify-content:space-between;align-items:center;gap:10px}
@@ -622,7 +680,7 @@ function reconnect() { closedByUs = true; try { ws && ws.close(); } catch {} ret
 .barrow b{font-family:var(--display)}
 .track{height:10px;border-radius:5px;background:var(--bg);overflow:hidden}
 .fill{height:100%;border-radius:5px;transition:width .25s}
-.fill.s1{background:var(--s1)}.fill.s2{background:var(--s2)}.fill.s3{background:var(--s3)}
+.fill.s0{background:var(--bad)}.fill.s1{background:var(--s1)}.fill.s2{background:var(--s2)}.fill.s3{background:var(--s3)}
 .cnt{text-align:right}
 .adj{display:flex}
 .adj .ghost{padding:0 7px;font-size:1rem}
@@ -674,7 +732,7 @@ tr.cur td{background:var(--accent-soft)}
 .full-title:hover,.full-title:focus{border-color:var(--ink-line);outline:none}
 .wtitle{font-family:var(--display);font-weight:700;font-size:1.1rem}
 .big-url{font-size:1.3rem}
-@media (max-width:1100px){.rounds{grid-template-columns:1fr}.work{grid-template-columns:290px minmax(0,1fr)}}
+@media (max-width:1100px){.work{grid-template-columns:290px minmax(0,1fr)}}
 .side-actions{display:grid;grid-template-columns:1fr;gap:8px}
 .opt{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start;border:1px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer}
 .opt.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}

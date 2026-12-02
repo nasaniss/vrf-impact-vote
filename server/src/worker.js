@@ -4,7 +4,11 @@
 import { DurableObject } from "cloudflare:workers";
 import VOTE_HTML from "./vote.html";
 
-const ROUNDS = ["reach", "strength"];
+const ROUNDS = ["reach", "strength", "conf"];
+// Наименьшая оценка раунда: охват и сила 1–3, уверенность 0–3 (0 — «есть препятствие», с пояснением).
+const MIN = { reach: 1, strength: 1, conf: 0 };
+const minOf = (round) => MIN[round] ?? 1;
+const zeros = (round) => new Array(4 - minOf(round)).fill(0);
 
 export default {
   async fetch(request, env) {
@@ -34,20 +38,22 @@ const cleanName = (t) => String(t || "").replace(/\s+/g, " ").trim().slice(0, 60
 const validRoom = (v) => typeof v === "string" && /^[a-z0-9]{6,32}$/.test(v);
 const validVid = (v) => typeof v === "string" && /^[a-z0-9]{8,32}$/.test(v);
 
-function dist(answers) {
-  const d = [0, 0, 0];
-  for (const a of answers) if (a.score >= 1 && a.score <= 3) d[a.score - 1]++;
+function dist(answers, round) {
+  const lo = minOf(round), d = zeros(round);
+  for (const a of answers) if (a.score >= lo && a.score <= 3) d[a.score - lo]++;
   return d;
 }
-function calc(r, liveAnswers) {
-  const base = liveAnswers ? dist(liveAnswers) : r.dist || [0, 0, 0];
-  const adj = r.adj || [0, 0, 0];
+function calc(r, round) {
+  const lo = minOf(round);
+  const base = r.dist || zeros(round);
+  const adj = r.adj || zeros(round);
   const d = base.map((x, i) => Math.max(0, x + (adj[i] || 0)));
-  const count = d[0] + d[1] + d[2];
-  const sum = d[0] + 2 * d[1] + 3 * d[2];
+  const count = d.reduce((a, b) => a + b, 0);
+  const sum = d.reduce((a, x, i) => a + x * (i + lo), 0);
   const n = r.n != null ? r.n : count;
-  return { d, count, sum, n, avg: n > 0 ? sum / n : null };
+  return { d, count, sum, n, avg: n > 0 ? sum / n : null, blocked: lo === 0 && d[0] > 0 };
 }
+const cleanNote = (t) => String(t || "").replace(/\s+/g, " ").trim().slice(0, 300);
 
 export class Room extends DurableObject {
   constructor(ctx, env) {
@@ -112,12 +118,17 @@ export class Room extends DurableObject {
         if (!att.vid) return;
         const score = Number(m.score);
         const c = this.st.current;
-        if (![1, 2, 3].includes(score)) return;
         if (!c || c.status !== "open" || c.roundId !== m.roundId) {
           ws.send(JSON.stringify({ ...this.voterView(att.vid), notice: "Раунд уже закрыт" }));
           return;
         }
-        this.st.votes[att.vid] = { name: att.name || "Без имени", score, at: Date.now() };
+        if (!Number.isInteger(score) || score < minOf(c.round) || score > 3) return;
+        const note = score === 0 ? cleanNote(m.note) : "";
+        if (score === 0 && !note) {
+          ws.send(JSON.stringify({ ...this.voterView(att.vid), notice: "Напишите коротко, какое препятствие" }));
+          return;
+        }
+        this.st.votes[att.vid] = { name: att.name || "Без имени", score, at: Date.now(), ...(note ? { note } : {}) };
         await this.save();
         ws.send(JSON.stringify(this.voterView(att.vid)));
         this.sendHosts();
@@ -144,7 +155,7 @@ export class Room extends DurableObject {
   hostSnapshot(except) {
     const c = this.st.current;
     const live = c && c.status === "open"
-      ? { roundId: c.roundId, answers: Object.entries(this.st.votes).map(([vid, v]) => ({ vid, name: v.name, score: v.score })) }
+      ? { roundId: c.roundId, answers: Object.entries(this.st.votes).map(([vid, v]) => ({ vid, name: v.name, score: v.score, note: v.note || "" })) }
       : null;
     const { votes, ...st } = this.st;
     return { t: "host", st, live, people: this.people(except) };
@@ -154,8 +165,8 @@ export class Room extends DurableObject {
     const idea = c && c.round ? st.ideas.find((i) => i.id === c.ideaId) : null;
     if (!idea) return { t: "q", cur: null, meeting: st.title || null };
     const res = { t: "q", meeting: st.title || null, cur: { roundId: c.roundId, round: c.round, status: c.status, title: idea.title }, my: null, avg: null };
-    if (c.status === "open") res.my = st.votes[vid] ? st.votes[vid].score : null;
-    else if (st.showToAll && idea.r && idea.r[c.round]) res.avg = calc(idea.r[c.round]).avg;
+    if (c.status === "open") { res.my = st.votes[vid] ? st.votes[vid].score : null; res.myNote = st.votes[vid] && st.votes[vid].note || ""; }
+    else if (st.showToAll && idea.r && idea.r[c.round]) { const k = calc(idea.r[c.round], c.round); res.avg = k.avg; res.blocked = k.blocked; }
     return res;
   }
   sendHosts(except) {
@@ -180,10 +191,11 @@ export class Room extends DurableObject {
     const idea = this.findIdea(c.ideaId);
     if (idea && idea.r && idea.r[c.round] && idea.r[c.round].roundId === c.roundId) {
       const r = idea.r[c.round];
-      r.answers = Object.values(st.votes).map((v) => ({ name: v.name, score: v.score }));
-      r.dist = dist(r.answers);
+      r.answers = Object.values(st.votes).map((v) => ({ name: v.name, score: v.score, ...(v.note ? { note: v.note } : {}) }));
+      r.dist = dist(r.answers, c.round);
       r.status = "closed";
-      if (r.n == null && st.meetingN != null) r.n = st.meetingN;
+      // уверенность всегда делим на тех, кто ответил: пустая ячейка = «не голосовал»
+      if (r.n == null && st.meetingN != null && c.round !== "conf") r.n = st.meetingN;
     }
     st.votes = {};
     c.status = "closed";
@@ -192,7 +204,7 @@ export class Room extends DurableObject {
     this.freeze();
     idea.r = idea.r || {};
     const roundId = newId();
-    idea.r[key] = { roundId, dist: [0, 0, 0], adj: [0, 0, 0], n: null, answers: [], status: "open" };
+    idea.r[key] = { roundId, dist: zeros(key), adj: zeros(key), n: null, answers: [], status: "open" };
     this.st.current = { ideaId: idea.id, round: key, roundId, status: "open" };
     this.st.votes = {};
   }
@@ -246,9 +258,9 @@ export class Room extends DurableObject {
         return;
       case "adjust":
         idea = this.findIdea(a.ideaId);
-        if (idea && idea.r && idea.r[a.round] && [0, 1, 2].includes(a.i) && (a.delta === 1 || a.delta === -1)) {
+        if (idea && idea.r && idea.r[a.round] && Number.isInteger(a.i) && a.i >= 0 && a.i < zeros(a.round).length && (a.delta === 1 || a.delta === -1)) {
           const r = idea.r[a.round];
-          r.adj = r.adj || [0, 0, 0];
+          r.adj = r.adj || zeros(a.round);
           r.adj[a.i] = (r.adj[a.i] || 0) + a.delta;
         }
         return;
